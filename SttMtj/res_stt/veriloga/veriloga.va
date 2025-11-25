@@ -1,0 +1,146 @@
+  // VerilogA for SttMtj, res_stt, veriloga
+
+`include "constants.vams"
+`include "disciplines.vams"
+
+module res_stt(p,n,Vstate);
+     input p,n;
+     output Vstate;
+     electrical p,n,Vstate;
+
+//=====================  ==============================  
+      parameter real e      = 1.6e-19;   // , 1.6*10^-19C
+      parameter real m      = 9.1e-31;   // , 9.1*10^-31kg
+      parameter real hbar   = 1.054e-34; // 
+      parameter real C      = 0.577;     //
+      parameter real alpha  = 0.027;     // 
+      parameter real ub     = 9.274e-24; // , 9.274*10^-24J/T
+      parameter real Kb     = 1.38e-23;  // , 1.38*10^-23J/K
+      parameter real P      = 0.56;      // 
+      parameter real tox    = 0.85e-9;   // MgO, 0.85nm
+      parameter real tfl    = 1.3e-9;    // , 1.3nm
+      parameter real r      = 32.5e-9;     // MTJ,65nm 
+      parameter real d      = 65e-9;
+      parameter real F      = 332.2;     // R*A,332.2
+      parameter real PhiBar = 0.4;       // MgO, 0.4eV
+      parameter real TMR0   = 1.2;       // TMR, 1.2
+      parameter real Vh     = 0.5;       // TMRreal=0.5*TMR0MTJ,0.5V 
+      parameter real u0     = 1.2566e-6; // Permeability in free space.
+      parameter real Ms     = 456e3;     // 
+      parameter real Hk     = 113e3;     // 
+      parameter real T      = 300;       // , 300K
+      parameter real tau0   = 1.0e-9;    // ,1ns,1kHz
+      parameter real InitState =0;      // P=0, AP=1 
+      parameter real testIcP=115.4e-6;
+
+      real Area;                         // 
+      real Vol;                           // 
+      real R0;                           // MTJ
+      real TMRreal;                      // MTJTMR
+      real Vmtj;                         // MTJ
+      real RP,RAP,Rreal;                 // MTJ
+      real gamma;                        // 
+      real gP,gAP;                       // 
+      real IcP,IcAP;                     // 
+      real tau;                          // 
+      real tauNB;                        // 
+      real E;                            // 
+      real Eps;                          // 
+      real Ireal,IrealAP,Imtj;           // MTJ
+      real width;                        // 
+      real start;                        // 
+      integer state;
+      
+
+analog begin 
+          @(initial_step)begin
+              Area  = `M_PI*d*d/4;
+              Vol    = Area*tfl;
+              R0    = tox*exp(1.025*tox*sqrt(PhiBar))/(F*sqrt(PhiBar)*Area);
+              RP    = R0;
+              Rreal = RP;
+              gamma = 2*ub/hbar;
+              gP    = 1/(-4+pow(sqrt(P)+1/sqrt(P),3));
+              gAP   = 1/(-4+pow(sqrt(P)+1/sqrt(P),3)*0.5);
+              IcP   = alpha*gamma*e/(ub*gP)*u0*Ms*Hk*Vol;
+              IcAP  = alpha*gamma*e/(ub*gAP)*u0*Ms*Hk*Vol;
+              E     = u0*Ms*Hk*Vol/2;
+              Eps   = E/(Kb*T);
+              state = InitState;
+
+  $strobe("=== MTJ ===");
+        $strobe("Area = %g m, Vol = %g m", Area, Vol);
+        $strobe("R0 = %g , RP = %g , RAP = %g ", R0, RP, RAP);
+        $strobe("gamma = %g", gamma);
+        $strobe("gP = %g, gAP = %g", gP, gAP);
+        $strobe("IcP = %g A (%g uA)", IcP, IcP/1e-6);
+        $strobe("IcAP = %g A (%g uA)", IcAP, IcAP/1e-6);
+        $strobe("E = %g J, Eps = %g", E, Eps);
+              end
+              
+             //dianyajili Vmtj    = V(p,n);
+              //Imtj    = Vmtj/Rreal;
+    if (state == 0) begin
+        Rreal = RP;      // P
+     end else begin
+        Rreal = RAP;     // AP
+     end
+              Imtj = I(p,n);
+              Vmtj = Imtj * Rreal;  
+              TMRreal = TMR0/(1+Vmtj*Vmtj/(Vh*Vh));
+              RAP     = RP*(1+TMRreal);
+              
+              @(cross(Vmtj))begin
+                  start = $abstime;
+              end
+              $bound_step(0.05n);
+              
+//IcP=115.4uA
+              if(state==0)begin    //0
+                  Ireal = Imtj;
+               //   Rreal = RP;     //MTJ
+                  if(Ireal>=0)begin             //
+                      width = $abstime-start;
+                      if(Ireal>=IcP)begin      //
+                          tau = (C+ln(`M_PI*`M_PI*Eps/4))*e*Ms*Vol*(1+P*P)/(2*ub*P*(Ireal-IcP));
+                          if(width>=tau)begin  //
+                              state = 1;   
+                          end
+                          else state = 0;
+                      end
+                    /*  else begin  //ru guo Ireal<IcP
+                          tauNB = tau0*exp(Eps*(1-(Ireal/IcP)));
+                          if(width>=tauNB)begin //
+                          state = 1;
+                          end
+                          else state = 0;
+                      end  */
+                  end
+              end
+              else begin //1
+                  IrealAP = -Imtj;
+                //  Rreal = RAP;
+                  if(IrealAP>=0)begin
+                     width = $abstime-start;
+                     if(IrealAP>=IcAP)begin
+                         tau = (C+ln(`M_PI*`M_PI*Eps/4))*e*Ms*Vol*(1+P*P)/(ub*P*(IrealAP-IcAP));
+                         if(width>=tau)begin
+                             state = 0;
+                         end
+                         else state = 1;
+                     end
+                     else begin
+                         tauNB = tau0*exp(Eps*(1-(IrealAP/IcAP)));
+                         if(width>=tauNB)begin
+                             state = 0;
+                         end
+                         else state = 1;
+                     end
+                 end
+             end
+             V(Vstate) <+ state;
+             //Vjili I(p,n) <+ Vmtj/Rreal;
+             V(p,n) <+ I(p,n) * Rreal;
+         end
+     endmodule
+

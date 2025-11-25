@@ -1,0 +1,138 @@
+// VerilogA for MTJ-LLG, STT-MTJ-LLG, veriloga
+`include "constants.vams"
+`include "disciplines.vams"
+
+module STT_MTJ_LLG(pos, neutral, neg, mx, my, mz);
+
+    inout pos, neutral, neg, mx, my, mz;
+    electrical pos, neutral, neg; 
+    electrical mx, my, mz; 
+    branch (pos, neutral) top;
+    branch (neutral, neg) bott;
+
+    // 内部变量
+    real top_res, bott_res, net_torque;
+    real polarization_top, polarization_bott;
+    real top_efficiency, bottom_efficiency;
+    real volume, rpar_top, rpar_bott;
+    real h1, h2, h3, k1, k2, k3, s1, s2, s3;
+    
+    integer seed;
+    
+    // 积分变量
+    real dmx, dmy, dmz;
+    real mx_val, my_val, mz_val; 
+    
+    // 自动计算的初始角
+    real calc_init_theta;
+    real E_bar, Eps;
+
+    // ================== 参数设置 ==================
+    parameter integer use_as_dmtj = 1 from (-2:2);
+
+    // 物理常数 (SI)
+    parameter real plank_constant = 1.054e-34;
+    parameter real electron_charge = 1.602e-19;
+    parameter real gyromagnetic_ratio = 2.21e5; // 约化伽马
+    parameter real mu0 = 1.256637e-6;           // 真空磁导率
+
+    parameter real alpha = 0.027; // 这里的 Alpha 必须和 Model B 一致
+    parameter real Ms = 456e3;
+    parameter real Hk = 113e3;
+
+    parameter real Vh = 0.5;
+    parameter real Rp = 1219.19; // 必须和 Model B 算出来的 R0 一致
+    parameter real tmr = 1.2;
+    
+    // *** 关键修正 1: 引入 P 参数，与 Model B 保持一致 ***
+    // Model B 中 P=0.56，如果不显式定义，Model A 会用 TMR 算出一个 0.61 的 P，导致误差。
+    parameter real P_spin = 0.56; 
+
+    // 尺寸
+    parameter real length = 60e-9;
+    parameter real width = 60e-9;
+    parameter real thickness = 1.3e-9;
+    parameter real d = 65e-9;
+    parameter real tox = 0.85e-9;
+
+    parameter real kb = 1.38e-23;
+    parameter real T = 300;
+
+    analog begin
+        // --- 初始化与参数对齐 ---
+        @ (initial_step) begin
+             seed = 25;
+             
+             // 计算体积 (和 Model B 一样)
+             volume = `M_PI * d * d / 4.0 * thickness;
+
+             // *** 关键修正 2: 自动计算初始角 (Init Theta) ***
+             // 使用和 Model B (res_stt) 完全一样的物理公式
+             // E = u0 * Ms * Hk * Vol / 2
+             E_bar = mu0 * Ms * Hk * volume / 2.0;
+             // Eps = E / (Kb * T)
+             Eps = E_bar / (kb * T);
+             
+             // 初始角公式: sqrt(1 / (2 * Delta))
+             calc_init_theta = sqrt(1.0 / (2.0 * Eps));
+             
+             // 打印调试信息，你可以去 Log 看看算出来是多少
+             $strobe("LLG Model: P_spin=%g, Eps=%g, Init_Theta=%g rad", P_spin, Eps, calc_init_theta);
+        end
+
+        // --- LLG 系数 ---
+        k1 = -1 * gyromagnetic_ratio / (1 + pow(alpha, 2));
+        k2 = -1 * gyromagnetic_ratio * alpha / (1 + pow(alpha, 2));
+        // k3 使用物理 Gamma (需除以 mu0)
+        k3 = (gyromagnetic_ratio / mu0) * plank_constant / (2 * electron_charge * Ms * volume);
+
+        s1 = 0; s2 = 0; s3 = 1;
+
+        // --- TMR 与 电阻 ---
+        rpar_top = 2*Rp*(tmr + 1 + V(top)*V(top)/(Vh*Vh))/(tmr + 2*(1 + (V(top)*V(top))/(Vh*Vh)));
+        rpar_bott = 2*Rp*(tmr + 1 + V(bott)*V(bott)/(Vh*Vh))/(tmr + 2*(1 + (V(bott)*V(bott))/(Vh*Vh)));
+
+        // *** 关键修正 3: 使用 P_spin (0.56) 计算极化率，而不是用 TMR ***
+        // Model A 原代码是用 TMR 反推的，这里强行覆盖为 Model B 的参数
+        // polarization_top = sqrt(tmr/(tmr + 2...)) <--- 不要用这个
+        polarization_top = P_spin; 
+        polarization_bott = P_spin;
+
+        top_efficiency = polarization_top/(2*(1 + pow(polarization_top,2)*V(mz)));
+        bottom_efficiency = polarization_bott/(2*(1 + pow(polarization_bott,2)*V(mz)));    
+        
+        // 电阻依然用 TMR 算 (保持行为一致)
+        top_res = rpar_top/(1 + polarization_top*polarization_top*V(mz));
+        bott_res = 0;
+
+        // 力矩方向
+        net_torque = -1 * I(top) * top_efficiency;
+
+        // --- 有效场 (去除随机噪声，保留各向异性) ---
+        h1 = 0;
+        h2 = 0;
+        h3 = Hk * V(mz);
+
+        // ================= LLG 求解 =================
+        
+        dmx = k1*(h3*V(my) - h2*V(mz)) + k2*(-h1*V(my)*V(my) - h1*V(mz)*V(mz) + h2*V(mx)*V(my) + h3*V(mx)*V(mz))+ k3*net_torque*(-s1*V(my)*V(my) -s1*V(mz)*V(mz) + s2*V(mx)*V(my) + s3*V(mx)*V(mz));
+        dmy = k1*(h1*V(mz) - h3*V(mx))+ k2*(h1*V(mx)*V(my) - h2*V(mx)*V(mx) - h2*V(mz)*V(mz) + h3*V(my)*V(mz)) + k3*net_torque*(s1*V(mx)*V(my) - s2*V(mx)*V(mx) - s2*V(mz)*V(mz) + s3*V(my)*V(mz));
+        dmz = k1*(h2*V(mx) -h1*V(my))+ k2*(h1*V(mx)*V(mz) + h2*V(my)*V(mz) -h3*V(mx)*V(mx) - h3*V(my)*V(my))+ k3*net_torque*(s1*V(mx)*V(mz) + s2*V(my)*V(mz) - s3*V(mx)*V(mx) - s3*V(my)*V(my));
+
+        // *** 关键修正 4: 使用自动计算的初始角 ***
+        // P 态启动 (Logic 0 -> 1)
+        // 使用 calc_init_theta 替代手动输入
+        mx_val = idt(dmx, calc_init_theta); 
+        my_val = idt(dmy, 0);
+        mz_val = idt(dmz, sqrt(1.0 - calc_init_theta*calc_init_theta)); // P态启动 (+Z)
+        // 如果是 AP 态启动，用 -sqrt(...)
+
+        // 输出
+        V(mx) <+ mx_val;
+        V(my) <+ my_val;
+        V(mz) <+ mz_val;
+
+        V(top) <+ I(top) * top_res;
+        V(bott) <+ I(bott) * bott_res; 
+    end
+endmodule

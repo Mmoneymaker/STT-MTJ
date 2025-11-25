@@ -1,0 +1,6 @@
+//Verilog HDL for "SttMtj", "decoder_2to4" "functional"
+
+
+module decoder_2to4 ( );
+
+endmodule

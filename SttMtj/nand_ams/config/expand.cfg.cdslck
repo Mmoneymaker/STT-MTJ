@@ -1,0 +1,16 @@
+#
+# Edit Lock-Stake file. CAUTION: Please do not change.
+#
+# Information about current Edit Lock Owner.
+#
+LockStakeVersion               1.1
+LoginName                      IC
+HostName                       IC
+ProcessIdentifier              83848
+ProcessCreationTime_UTC        1762508799
+ProcessCreationTime_Readable   Fri Nov  7 17:46:39 2025 CST
+AppIdentifier                  /opt/Cadence/IC617/tools/dfII/bin/64bit/virtuoso
+OSType                         lnx86
+ReasonForPlacingEditLock       Not specified
+FilePathUsedToEditLock         /home/IC/SttMtj/nand_ams/config/expand.cfg
+TimeEditLocked                 Fri Nov  7 17:49:54 2025 CST

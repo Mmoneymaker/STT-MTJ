@@ -1,0 +1,6 @@
+//Verilog HDL for "Trueimc", "Decoder" "functional"
+
+
+module Decoder ( );
+
+endmodule

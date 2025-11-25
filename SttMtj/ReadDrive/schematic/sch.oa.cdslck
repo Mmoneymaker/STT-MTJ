@@ -1,0 +1,16 @@
+#
+# Edit Lock-Stake file. CAUTION: Please do not change.
+#
+# Information about current Edit Lock Owner.
+#
+LockStakeVersion               1.1
+LoginName                      IC
+HostName                       localhost
+ProcessIdentifier              6798
+ProcessCreationTime_UTC        1763796258
+ProcessCreationTime_Readable   Sat Nov 22 15:24:18 2025 CST
+AppIdentifier                  OA File System Design Manager
+OSType                         unix
+ReasonForPlacingEditLock       OpenAccess edit lock
+FilePathUsedToEditLock         /home/IC/SttMtj/ReadDrive/schematic/sch.oa.cdslck.dirlck
+TimeEditLocked                 Sat Nov 22 20:15:31 2025 CST

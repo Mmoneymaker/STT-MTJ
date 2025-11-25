@@ -1,0 +1,1 @@
+该版本手动计算了initial_theta即mx,my,mz的初始角度

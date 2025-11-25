@@ -1,0 +1,16 @@
+#
+# Edit Lock-Stake file. CAUTION: Please do not change.
+#
+# Information about current Edit Lock Owner.
+#
+LockStakeVersion               1.1
+LoginName                      IC
+HostName                       localhost
+ProcessIdentifier              65010
+ProcessCreationTime_UTC        1762832203
+ProcessCreationTime_Readable   Tue Nov 11 11:36:43 2025 CST
+AppIdentifier                  OA File System Design Manager
+OSType                         unix
+ReasonForPlacingEditLock       OpenAccess edit lock
+FilePathUsedToEditLock         /home/IC/Trueimc/Decoder/functional/netlist.oa.cdslck
+TimeEditLocked                 Wed Nov 12 16:11:40 2025 CST

@@ -1,0 +1,38 @@
+`timescale 1ns/1ns
+
+module stim_decoder_tb (
+    output Y3, Y2, Y1, Y0  // 
+);
+    reg A1_int, A0_int;    // 
+    wire Y3_int, Y2_int, Y1_int, Y0_int;  // 
+
+    //  DUT
+    decoder_2to4 dut (
+        .A1(A1_int),
+        .A0(A0_int),
+        .Y3(Y3_int),
+        .Y2(Y2_int),
+        .Y1(Y1_int),
+        .Y0(Y0_int)
+    );
+
+    // 
+    assign Y3 = Y3_int;
+    assign Y2 = Y2_int;
+    assign Y1 = Y1_int;
+    assign Y0 = Y0_int;
+
+    initial begin
+        A1_int = 0; A0_int = 0;
+    end
+
+    // 
+    initial begin
+        #0;   // 00: Y0=1
+        #20; A1_int = 0; A0_int = 1;  // 01: Y1=1
+        #20; A1_int = 1; A0_int = 0;  // 10: Y2=1
+        #20; A1_int = 1; A0_int = 1;  // 11: Y3=1
+        #20; $finish;
+    end
+
+endmodule

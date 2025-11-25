@@ -1,0 +1,9 @@
+// VerilogA for MTJ-LLG, Initial, veriloga
+
+`include "constants.vams"
+`include "disciplines.vams"
+
+module Initial;
+
+
+endmodule

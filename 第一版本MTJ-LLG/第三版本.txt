@@ -1,0 +1,131 @@
+// VerilogA for MTJ-LLG, STT-MTJ-LLG, veriloga
+`include "constants.vams"
+`include "disciplines.vams"
+
+module STT_MTJ_LLG(pos, neutral, neg, mx, my, mz);
+
+    inout pos, neutral, neg, mx, my, mz;
+    electrical pos, neutral, neg; 
+    electrical mx, my, mz; 
+    branch (pos, neutral) top;
+    branch (neutral, neg) bott;
+
+    // ================= 变量 =================
+    real top_res, bott_res, net_torque;
+    real polarization_top, polarization_bott;
+    real top_efficiency; // 关键变量
+    real volume, rpar_top, rpar_bott;
+    real h1, h2, h3, k1, k2, k3, s1, s2, s3;
+    
+    integer seed;
+    real dmx, dmy, dmz;
+    real mx_val, my_val, mz_val; 
+    
+    // 对齐用的中间变量
+    real calc_init_theta;
+    real E_bar, Eps;
+    real lambda_slon; // Slonczewski Lambda 因子
+    real g_theta;     // 角度相关的效率因子
+
+    // ================= 参数 =================
+    parameter integer use_as_dmtj = 1 from (-2:2);
+
+    // 物理常数 (SI)
+    parameter real plank_constant = 1.054e-34;
+    parameter real electron_charge = 1.602e-19;
+    parameter real gyromagnetic_ratio = 2.21e5; // 约化 Gamma
+    parameter real mu0 = 1.256637e-6;
+
+    // *** 必须与 Model B 完全一致的参数 ***
+    parameter real alpha = 0.027; 
+    parameter real Ms = 456e3;
+    parameter real Hk = 113e3;
+    parameter real Vh = 0.5;
+    parameter real Rp = 1219.19; // 请确保这等于 Model B Log 里的 R0
+    parameter real tmr = 1.2;
+    parameter real P_spin = 0.56; // Model B 中的 P
+
+    parameter real length = 60e-9;
+    parameter real width = 60e-9;
+    parameter real thickness = 1.3e-9;
+    parameter real d = 65e-9;
+    parameter real tox = 0.85e-9;
+
+    parameter real kb = 1.38e-23;
+    parameter real T = 300;
+
+    analog begin
+        @ (initial_step) begin
+             seed = 25;
+             volume = `M_PI * d * d / 4.0 * thickness;
+
+             // --- 1. 对齐初始角度 (Init Theta) ---
+             // Model B 使用 Sun's Model, 它隐含的初始角是 rms 值
+             E_bar = mu0 * Ms * Hk * volume / 2.0;
+             Eps = E_bar / (kb * T);
+             calc_init_theta = sqrt(1.0 / (2.0 * Eps));
+             
+             $strobe("LLG Align: Eps=%g, Init_Theta=%g", Eps, calc_init_theta);
+        end
+
+        // --- 2. LLG 基础系数 ---
+        k1 = -1 * gyromagnetic_ratio / (1 + pow(alpha, 2));
+        k2 = -1 * gyromagnetic_ratio * alpha / (1 + pow(alpha, 2));
+        // k3: 还原为物理 Gamma (除以 mu0)
+        k3 = (gyromagnetic_ratio / mu0) * plank_constant / (2 * electron_charge * Ms * volume);
+
+        s1 = 0; s2 = 0; s3 = 1; // PMA Z轴 固定层磁矩方向沿+Z 此处定义的是参考层的磁矩方向
+
+        // --- 3. 电阻计算 (TMR部分) ---
+        // 这里用 TMR 算电阻，不影响力矩
+        rpar_top = 2*Rp*(tmr + 1 + V(top)*V(top)/(Vh*Vh))/(tmr + 2*(1 + (V(top)*V(top))/(Vh*Vh)));
+        top_res = rpar_top/(1 + P_spin*P_spin*V(mz)); // 使用 P_spin 近似极化
+        bott_res = 0;
+
+        // --- 4. 核心修正：使用 Slonczewski 1996 效率公式 ---
+        // Model B 中的 gP 公式是：1/(-4 + (sqrt(P)+1/sqrt(P))^3)
+        // 这是 Slonczewski 1996 公式在 theta=0 时的特例。
+        // 为了让 LLG 动态过程匹配，必须使用该公式的完整角度形式：
+        // g(theta) = [ -4 + (1+P)^3 * (3 + cos_theta) / (4 * P^(3/2)) ] ^ -1
+        
+        // 计算分母中的复杂项
+        // 这里的 V(mz) 就是 cos_theta
+        // (1+P)^3
+        real term_num = pow((1 + P_spin), 3); 
+        // 4 * P^(3/2)
+        real term_den = 4 * pow(P_spin, 1.5);
+        // 组合: (1+P)^3 / (4*P^1.5)
+        real term_factor = term_num / term_den;
+        
+        // 完整公式
+        g_theta = 1.0 / ( -4.0 + term_factor * (3.0 + V(mz)) );
+        
+        // 赋值给效率
+        top_efficiency = g_theta;
+
+        // 计算力矩 (加负号修正方向: Top->Bot 正电流稳固 P 态)
+        net_torque = -1 * I(top) * top_efficiency;
+
+        // --- 5. 有效场 (无随机噪声) ---
+        h1 = 0;
+        h2 = 0;
+        h3 = Hk * V(mz);
+
+        // --- 6. LLG 求解 ---
+        dmx = k1*(h3*V(my) - h2*V(mz)) + k2*(-h1*V(my)*V(my) - h1*V(mz)*V(mz) + h2*V(mx)*V(my) + h3*V(mx)*V(mz))+ k3*net_torque*(-s1*V(my)*V(my) -s1*V(mz)*V(mz) + s2*V(mx)*V(my) + s3*V(mx)*V(mz));
+        dmy = k1*(h1*V(mz) - h3*V(mx))+ k2*(h1*V(mx)*V(my) - h2*V(mx)*V(mx) - h2*V(mz)*V(mz) + h3*V(my)*V(mz)) + k3*net_torque*(s1*V(mx)*V(my) - s2*V(mx)*V(mx) - s2*V(mz)*V(mz) + s3*V(my)*V(mz));
+        dmz = k1*(h2*V(mx) -h1*V(my))+ k2*(h1*V(mx)*V(mz) + h2*V(my)*V(mz) -h3*V(mx)*V(mx) - h3*V(my)*V(my))+ k3*net_torque*(s1*V(mx)*V(mz) + s2*V(my)*V(mz) - s3*V(mx)*V(mx) - s3*V(my)*V(my));
+
+        // --- 7. 状态更新 ---
+        mx_val = idt(dmx, calc_init_theta); 
+        my_val = idt(dmy, 0);
+        mz_val = idt(dmz, sqrt(1.0 - calc_init_theta*calc_init_theta));
+
+        V(mx) <+ mx_val;
+        V(my) <+ my_val;
+        V(mz) <+ mz_val;
+
+        V(top) <+ I(top) * top_res;
+        V(bott) <+ I(bott) * bott_res; 
+    end
+endmodule

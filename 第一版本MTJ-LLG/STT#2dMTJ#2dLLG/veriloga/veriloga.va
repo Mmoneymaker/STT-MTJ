@@ -1,0 +1,145 @@
+ // VerilogA for MTJ-LLG, STT-MTJ-LLG, veriloga
+`include "constants.vams"
+`include "disciplines.vams"
+
+module STT_MTJ_LLG(pos, neutral, neg, mx, my, mz);
+
+    // =================  =================
+    inout pos, neutral, neg, mx, my, mz;
+    electrical pos, neutral, neg; 
+    electrical mx, my, mz; 
+    branch (pos, neutral) top;
+    branch (neutral, neg) bott;
+
+    // =================  =================
+    real top_res, bott_res, net_torque;
+    real polarization_top, polarization_bott;
+    real top_efficiency, bottom_efficiency;
+    real volume, rpar_top, rpar_bott;
+    real RandomGaussian, Hfluctuation;
+    real h1, h2, h3, k1, k2, k3, s1, s2, s3;
+    
+    integer seed;
+    
+    // ***  ***
+    real dmx, dmy, dmz;       //  (dm/dt)
+    real mx_val, my_val, mz_val; // 
+
+ // ==================  SI  () ==================
+parameter integer use_as_dmtj = 1 from (-2:2);
+
+//  ( SI)
+parameter real plank_constant = 1.054e-34;  // Js
+parameter real electron_charge = 1.602e-19; // C
+parameter real gyromagnetic_ratio = 2.21e5; // m/(As)  gamma ( gamma/2pi)
+//  gamma0 = 1.76e11 rad/(sT)
+//  gyromagnetic_ratio = 1.76e11
+
+//LLG parameter real alpha = 0.02; 
+parameter real alpha = 0.027;
+//parameter real Ms = 1000e3;   // A/m (1000 kA/m,  CGS  ~1000 emu/cc)
+//parameter real Hk = 40e3;     // A/m ( CGS  ~500 Oe)
+parameter real Ms = 456e3;
+parameter real Hk = 113e3;
+
+parameter real Vh = 0.5;
+//LLG parameter real Rp = 1500; 
+parameter real Rp=1219.19;	
+//parameter real tmr = 2;
+parameter real tmr = 1.2;
+
+//  ()
+parameter real length = 60e-9;    // 60 nm
+parameter real width = 60e-9;     // 60 nm
+//parameter real thickness = 1e-9;  //LLG 1 nm
+parameter real thickness = 1.3e-9;
+parameter real d  = 65e-9;//yuan zhu 
+//LLG parameter real tox = 1.0e-9; //LLG
+ parameter real tox = 0.85e-9;
+
+parameter real kb = 1.38e-23;     // J/K (SI)
+parameter real T = 300;
+parameter real mu0 = 1.256637e-6; //
+parameter real init_theta = 0.091;   // 0.053
+
+
+    analog begin
+        // --- 1.  ---
+        @ (initial_step) begin
+             seed = 25;
+        end
+
+      //LLG   volume = length * width * thickness;
+      //current model 
+         volume = `M_PI*d*d/4*thickness;
+        
+        // --- 2.  ---
+        k1 = -1 * gyromagnetic_ratio / (1 + pow(alpha, 2));
+        k2 = -1 * gyromagnetic_ratio * alpha / (1 + pow(alpha, 2));
+       // k3 = gyromagnetic_ratio * plank_constant / (2 * electron_charge * Ms * volume);
+// k3  mu0 gamma (1.76e11)
+//  Torque 
+k3 = (gyromagnetic_ratio / mu0) * plank_constant / (2 * electron_charge * Ms * volume);
+
+        s1 = 0; s2 = 0; s3 = 1;
+
+        // --- 3.  ---
+        // ( V(mx/my/mz) )
+        
+        rpar_top = 2*Rp*(tmr + 1 + V(top)*V(top)/(Vh*Vh))/(tmr + 2*(1 + (V(top)*V(top))/(Vh*Vh)));
+        rpar_bott = 2*Rp*(tmr + 1 + V(bott)*V(bott)/(Vh*Vh))/(tmr + 2*(1 + (V(bott)*V(bott))/(Vh*Vh)));
+
+        polarization_top = sqrt(tmr/(tmr + 2*(1 +V(top)*V(top)/(Vh*Vh)))); 
+        polarization_bott = sqrt(tmr/(tmr + 2*(1 + V(bott)*V(bott)/(Vh*Vh)))); 
+
+        top_efficiency = polarization_top/(2*(1 + pow(polarization_top,2)*V(mz)));
+        bottom_efficiency = polarization_bott/(2*(1 + pow(polarization_bott,2)*V(mz)));    
+        
+        top_res = rpar_top/(1 + polarization_top*polarization_top*V(mz));
+        bott_res = 0;
+
+        net_torque =-1* I(top) * top_efficiency;
+
+        // --- 4.  ---
+     //   RandomGaussian = $rdist_normal(seed, 0, 1);
+     //   Hfluctuation = sqrt(2*alpha*kb*T/(gyromagnetic_ratio*Ms*volume)) * RandomGaussian;
+        
+        //  (Heff)
+      //  h1 = -4 * 3.1415926 * Ms * V(mx) + Hfluctuation;
+       // h1 =  Hfluctuation;
+        //h2 = 0 + Hfluctuation;
+ h1 = 0;
+       h2=0;
+        h3 = Hk * V(mz) ;
+
+        // =================  =================
+        
+        //  A:  LLG  ( dm/dt )
+        //  V(mx) 
+        
+        dmx = k1*(h3*V(my) - h2*V(mz)) + k2*(-h1*V(my)*V(my) - h1*V(mz)*V(mz) + h2*V(mx)*V(my) + h3*V(mx)*V(mz))+ k3*net_torque*(-s1*V(my)*V(my) -s1*V(mz)*V(mz) + s2*V(mx)*V(my) + s3*V(mx)*V(mz));
+        
+        dmy = k1*(h1*V(mz) - h3*V(mx))+ k2*(h1*V(mx)*V(my) - h2*V(mx)*V(mx) - h2*V(mz)*V(mz) + h3*V(my)*V(mz)) + k3*net_torque*(s1*V(mx)*V(my) - s2*V(mx)*V(mx) - s2*V(mz)*V(mz) + s3*V(my)*V(mz));
+        
+        dmz = k1*(h2*V(mx) -h1*V(my))+ k2*(h1*V(mx)*V(mz) + h2*V(my)*V(mz) -h3*V(mx)*V(mx) - h3*V(my)*V(my))+ k3*net_torque*(s1*V(mx)*V(mz) + s2*V(my)*V(mz) - s3*V(mx)*V(mx) - s3*V(my)*V(my));
+
+        //  B:  idt ()  (Initial Condition)
+        // idt( ,  @ t=0 )
+        // : mx=0.01 (), my=0, mz=1.0 (P)
+
+        mx_val = idt(dmx,init_theta); 
+        my_val = idt(dmy, 0);
+        //mz_val = idt(dmz, 0.995);
+ mz_val = idt(dmz,-sqrt(1 - init_theta*init_theta));
+
+        //  C: 
+        // 
+        V(mx) <+ mx_val;
+        V(my) <+ my_val;
+        V(mz) <+ mz_val;
+
+        // --- 5.  ---
+        V(top) <+ I(top) * top_res;
+        V(bott) <+ I(bott) * bott_res; 
+    end
+endmodule

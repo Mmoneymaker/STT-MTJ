@@ -1,0 +1,16 @@
+#
+# Edit Lock-Stake file. CAUTION: Please do not change.
+#
+# Information about current Edit Lock Owner.
+#
+LockStakeVersion               1.1
+LoginName                      IC
+HostName                       IC
+ProcessIdentifier              8391
+ProcessCreationTime_UTC        1763961038
+ProcessCreationTime_Readable   Mon Nov 24 13:10:38 2025 CST
+AppIdentifier                  /opt/Cadence/IC617/tools/dfII/bin/64bit/virtuoso
+OSType                         lnx86
+ReasonForPlacingEditLock       Text Edit
+FilePathUsedToEditLock         /home/IC/MTJ#2dLLG/STT#2dMTJ#2dLLG/veriloga/veriloga.va
+TimeEditLocked                 Mon Nov 24 13:12:34 2025 CST

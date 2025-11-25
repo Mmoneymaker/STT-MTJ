@@ -1,0 +1,6 @@
+//Verilog HDL for "Trueimc", "logic_selector" "functional"
+
+
+module logic_selector ( );
+
+endmodule

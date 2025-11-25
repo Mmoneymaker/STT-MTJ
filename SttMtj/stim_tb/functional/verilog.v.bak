@@ -1,0 +1,6 @@
+//Verilog HDL for "SttMtj", "stim_tb" "functional"
+
+
+module stim_tb ( );
+
+endmodule
